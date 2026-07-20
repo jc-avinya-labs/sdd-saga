@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spec-Driven Development Workflow - With Ticket Saga & Dual Loop + Guards</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 1600px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f8f9fa;
+            color: #1a1a2e;
+            line-height: 1.6;
+        }
+        h1 { color: #1a1a2e; border-bottom: 3px solid #1976d2; padding-bottom: 10px; }
+        h2 { color: #1976d2; margin-top: 40px; }
+        h3 { color: #37474f; }
+        .legend {
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+            margin: 20px 0;
+            padding: 16px;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+        }
+        .legend-dot {
+            width: 14px;
+            height: 14px;
+            border-radius: 3px;
+        }
+        .ndet { background: #fff3e0; border: 2px solid #f57c00; }
+        .ai-det { background: #f3e5f5; border: 2px solid #7b1fa2; }
+        .sw-det { background: #e8f5e9; border: 2px solid #388e3c; }
+        .gate { background: #e3f2fd; border: 2px solid #1976d2; }
+        .loop { background: #fce4ec; border: 2px solid #c2185b; }
+        .comp { background: #ffebee; border: 2px solid #c62828; }
+        .guard { background: #e8f5e9; border: 2px solid #388e3c; }
+        .mermaid { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; margin: 16px 0; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #e0e0e0; font-size: 13px; }
+        th { background: #1976d2; color: white; font-weight: 600; }
+        tr:last-child td { border-bottom: none; }
+        tr:hover { background: #f5f5f5; }
+        .nature-ndet { color: #f57c00; font-weight: bold; }
+        .nature-ai { color: #7b1fa2; font-weight: bold; }
+        .nature-sw { color: #388e3c; font-weight: bold; }
+        .phase-header { background: #e3f2fd; padding: 10px 16px; margin: 24px 0 8px; border-radius: 8px 8px 0 0; font-weight: 600; color: #1976d2; }
+        .phase-badge { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 600; margin-left: 8px; }
+        .badge-ndet { background: #fff3e0; color: #f57c00; }
+        .badge-ai { background: #f3e5f5; color: #7b1fa2; }
+        .badge-sw { background: #e8f5e9; color: #388e3c; }
+        .badge-mixed { background: #e3f2fd; color: #1976d2; }
+        .insight-box {
+            background: linear-gradient(135deg, #e8f5e9 0%, #e3f2fd 100%);
+            border-left: 4px solid #388e3c;
+            padding: 20px;
+            margin: 24px 0;
+            border-radius: 0 8px 8px 0;
+        }
+        .insight-box h3 { margin-top: 0; color: #1b5e20; }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 16px;
+            margin: 24px 0;
+        }
+        .stat-card {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+        .stat-value { font-size: 28px; font-weight: 700; color: #1976d2; }
+        .stat-label { color: #666; font-size: 13px; }
+        .pipeline-box {
+            background: linear-gradient(135deg, #f3e5f5 0%, #e8f5e9 100%);
+            border: 2px solid #7b1fa2;
+            border-radius: 12px;
+            padding: 24px;
+            margin: 24px 0;
+        }
+        .pipeline-box h3 { margin-top: 0; color: #4a148c; }
+        .phase-row {
+            display: grid;
+            grid-template-columns: 1.5fr 1fr 1fr 1fr;
+            gap: 8px;
+            margin: 6px 0;
+            padding: 8px;
+            background: white;
+            border-radius: 6px;
+            font-size: 13px;
+        }
+        .phase-row.header { font-weight: bold; background: #e3f2fd; color: #1976d2; }
+        .phase-row .phase-name { font-weight: 600; }
+        .phase-row .count { text-align: center; font-weight: 600; }
+        .phase-row .count.ndet { color: #f57c00; }
+        .phase-row .count.ai { color: #7b1fa2; }
+        .phase-row .count.sw { color: #388e3c; }
+        .comp-box {
+            background: #ffebee;
+            border: 2px solid #c62828;
+            border-radius: 8px;
+            padding: 16px;
+            margin: 16px 0;
+        }
+        .comp-box h4 { margin-top: 0; color: #c62828; }
+        .ticket-op { font-family: monospace; background: #e0f2f1; padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+        .loop-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+            margin-left: 4px;
+        }
+        .loop-outer { background: #fff3e0; color: #f57c00; }
+        .loop-inner { background: #e8f5e9; color: #388e3c; }
+        .loop-gate { background: #e3f2fd; color: #1976d2; }
+        .guard-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+            margin-left: 4px;
+            background: #e8f5e9;
+            color: #388e3c;
+            border: 1px dashed #388e3c;
+        }
+    </style>
+</head>
+<body>
+    <h1>🔄 Spec-Driven Development Workflow</h1>
+    <p style="color: #666; font-size: 18px;">Three-way classification + <strong>JIRA/Linear Ticket Saga</strong> + <strong>Dual Iteration Loops</strong> + <strong>SW-DET Guards</strong></p>
+
+    <div class="legend">
+        <div class="legend-item"><div class="legend-dot ndet"></div><span>🟠 NDET - Non-Deterministic (Human)</span></div>
+        <div class="legend-item"><div class="legend-dot ai-det"></div><span>🤖 AI-DET - AI-Driven Deterministic</span></div>
+        <div class="legend-item"><div class="legend-dot sw-det"></div><span>⚙️ SW-DET - Software-Driven Deterministic</span></div>
+        <div class="legend-item"><div class="legend-dot gate"></div><span>✓ Quality Gate</span></div>
+        <div class="legend-item"><div class="legend-dot loop"></div><span>🔄 Feedback Loop</span></div>
+        <div class="legend-item"><div class="legend-dot comp"></div><span>💥 Saga Compensation</span></div>
+        <div class="legend-item"><div class="legend-dot guard"></div><span>🛡️ SW-DET Guard</span></div>
+    </div>
+
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-value" style="color: #f57c00;">22%</div>
+            <div class="stat-label">🟠 Non-Deterministic</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value" style="color: #7b1fa2;">28%</div>
+            <div class="stat-label">🤖 AI-Driven Deterministic</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value" style="color: #388e3c;">50%</div>
+            <div class="stat-label">⚙️ Software-Driven Deterministic</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">3</div>
+            <div class="stat-label">SW-DET Guards</div>
+        </div>
+    </div>
+
+    <h2>📊 Full Workflow Diagram (with Ticket Operations, Dual Loops & Guards)</h2>
+    <div class="mermaid">
+flowchart TD
+    %% Phase 1: Discovery & Requirements
+    A[🎯 Discovery & Requirements<br/>🟠 NDET] --> B[📋 Gather Requirements<br/>🟠 NDET]
+    B --> C[👥 Stakeholder Interviews<br/>🟠 NDET]
+    C --> D[📝 Document Requirements<br/>🤖 AI-DET]
+    D --> E[✅ Validate Requirements<br/>🟠 NDET]
+    E --> E1[🎫 CREATE Epic + Sub-tasks<br/>⚙️ SW-DET]
+    
+    %% Phase 2: Specification
+    E1 --> F[📐 Specification Phase<br/>🤖 AI-DET]
+    F --> G[📐 Write Specification<br/>🤖 AI-DET]
+    G --> H[📋 Define Acceptance Criteria<br/>🤖 AI-DET]
+    H --> I[🔍 Review & Approve Spec<br/>🟠 NDET]
+    I --> J{Spec Approved?<br/>🟠 NDET}
+    J -->|No| G
+    J -->|Yes| K[📋 Spec Approved ✓<br/>⚙️ SW-DET]
+    K --> K1[🎫 TRANSITION: In Progress<br/>⚙️ SW-DET]
+    
+    %% Phase 3: Design
+    K1 --> L[🎨 Design Phase<br/>🟠 NDET]
+    L --> M[🏗️ Architecture Design<br/>🟠 NDET]
+    M --> N[🔧 Technical Design<br/>🤖 AI-DET]
+    N --> O[🎨 UI/UX Design<br/>🟠 NDET]
+    O --> P[🔍 Design Review<br/>🟠 NDET]
+    P --> Q{Design Approved?<br/>🟠 NDET}
+    Q -->|No| M
+    Q -->|Yes| R[✅ Design Approved ✓<br/>⚙️ SW-DET]
+    R --> R1[🎫 TRANSITION: Design Done<br/>⚙️ SW-DET]
+    
+    %% Phase 4: Implementation - DUAL LOOP + GUARDS
+    R1 --> S[💻 Implementation Phase<br/>🤖 AI-DET]
+    S --> T[📝 Write Specs/Tests First<br/>🤖 AI-DET]
+    T --> TR[🔍 Review Specs/Tests<br/>🤖 AI-DET + 🟠 NDET]
+    TR --> TV{Specs Valid?<br/>🤖 AI-DET}
+    TV -->|No| T
+    TV -->|Yes| U[💻 Implement Features<br/>🤖 AI-DET]
+    U --> U1[🎫 CREATE PR + LINK<br/>⚙️ SW-DET]
+    U1 --> G1[🛡️ GATE 1: Test Count Baseline<br/>⚙️ SW-DET]
+    G1 --> G2[🛡️ GATE 2: Mutation Score<br/>⚙️ SW-DET]
+    G2 --> G3[🛡️ GATE 3: Test Diff Integrity<br/>⚙️ SW-DET]
+    G3 --> V[🧪 Run Tests<br/>⚙️ SW-DET]
+    V --> W{Tests Pass?<br/>⚙️ SW-DET}
+    W -->|No| U
+    W -->|Yes| VA[✅ Validate Against Acceptance Criteria<br/>🤖 AI-DET + 🟠 NDET]
+    VA --> VB{Behavior Correct?<br/>🤖 AI-DET + 🟠 NDET}
+    VB -->|No| T
+    VB -->|Yes| X[✅ Implementation Complete ✓<br/>⚙️ SW-DET]
+    X --> X1[🎫 MERGE PR + TRANSITION: Code Review<br/>⚙️ SW-DET]
+    
+    %% Guard compensations
+    G1 -.->|Fail| COMP_GUARD[💥 GUARD FAIL:<br/>Reject PR<br/>🎫 COMMENT: Test tampering<br/>🎫 TRANSITION: Backlog]
+    G2 -.->|Fail| COMP_GUARD
+    G3 -.->|Fail| COMP_GUARD
+    COMP_GUARD -.-> U
+    
+    %% Outer loop compensation
+    TV -.->|Max 3 retries| COMP_OUTER[💥 OUTER COMPENSATION:<br/>Abandon Spec Approach<br/>🎫 TRANSITION: Backlog<br/>🎫 COMMENT: Spec validation failed]
+    COMP_OUTER -.-> REPLAN[📐 Re-specify from Requirements]
+    REPLAN -.-> T
+    
+    %% Inner loop compensation
+    W -.->|Max 5 retries| COMP_INNER[💥 INNER COMPENSATION:<br/>AI Suggests Spec Fix<br/>Human Approves<br/>Restart Implementation]
+    COMP_INNER -.-> TR
+    
+    %% Phase 5: Verification
+    X1 --> Y[✅ Verification Phase<br/>⚙️ SW-DET]
+    Y --> Z[🧪 Run Test Suite<br/>⚙️ SW-DET]
+    Z --> AA[🔍 Code Review<br/>🤖 AI-DET]
+    AA --> BB[✅ Acceptance Testing<br/>🟠 NDET]
+    BB --> CC{All Tests Pass?<br/>⚙️ SW-DET}
+    CC -->|No| U
+    CC -->|Yes| DD[✅ Verified ✓<br/>⚙️ SW-DET]
+    DD --> DD1[🎫 TRANSITION: Ready for Staging<br/>⚙️ SW-DET]
+    
+    %% Saga Compensation: Verification
+    CC -.->|Max 2 retries| COMP_VER[💥 COMPENSATE:<br/>Revert Merge, Reset Branch<br/>🎫 TRANSITION: Backlog<br/>🎫 COMMENT: Verification Failed]
+    COMP_VER -.-> S
+    
+    %% Phase 6: Delivery
+    DD1 --> EE[🚀 Delivery Phase<br/>⚙️ SW-DET]
+    EE --> FF[📦 Build & Package<br/>⚙️ SW-DET]
+    FF --> GG[🚀 Deploy to Staging<br/>⚙️ SW-DET]
+    GG --> GG1[🎫 COMMENT Staging URL<br/>TRANSITION: Staging<br/>⚙️ SW-DET]
+    GG1 --> HH[👥 Stakeholder Demo<br/>🟠 NDET]
+    HH --> II{Stakeholder Approved?<br/>🟠 NDET}
+    II -->|No| COMP_DEL[💥 COMPENSATE:<br/>Rollback Staging Deploy<br/>🎫 TRANSITION: In Progress<br/>🎫 COMMENT: Rejected]
+    COMP_DEL -.-> S
+    II -->|Yes| JJ[🚀 Deploy to Production<br/>⚙️ SW-DET]
+    JJ --> JJ1[🎫 COMMENT Prod URL<br/>TRANSITION: Done<br/>⚙️ SW-DET]
+    
+    %% Phase 7: Feedback Loop
+    JJ1 --> KK[🔄 Feedback & Iterate<br/>🟠 NDET]
+    KK --> LL[📊 Monitor & Measure<br/>⚙️ SW-DET]
+    LL --> MM[📝 Collect Feedback<br/>🟠 NDET]
+    MM --> NN{Changes Needed?<br/>🟠 NDET}
+    NN -->|Yes| A
+    NN -->|No| OO[✅ Cycle Complete ✓<br/>⚙️ SW-DET]
+    OO --> OO1[🎫 CLOSE Epic + ARCHIVE<br/>⚙️ SW-DET]
+    
+    %% Saga Compensation: Major Pivot
+    NN -.->|Major Pivot| COMP_PIVOT[💥 COMPENSATE:<br/>Create New Epic<br/>Link: Supersedes Old<br/>🎫 CLOSE: Superseded]
+    COMP_PIVOT -.-> A
+    
+    %% Styling
+    classDef phase fill:#e3f2fd,stroke:#1976d2,stroke-width:2px
+    classDef decision fill:#fff3e0,stroke:#f57c00,stroke-width:2px
+    classDef success fill:#e8f5e9,stroke:#388e3c,stroke-width:2px
+    classDef process fill:#f3e5f5,stroke:#7b1fa2,stroke-width:1px
+    classDef ndet fill:#fff3e0,stroke:#f57c00,stroke-width:2px,stroke-dasharray: 5 5
+    classDef ai fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px,stroke-dasharray: 5 5
+    classDef sw fill:#e8f5e9,stroke:#388e3c,stroke-width:2px,stroke-dasharray: 5 5
+    classDef comp fill:#ffebee,stroke:#c62828,stroke-width:2px,stroke-dasharray: 5 5
+    classDef guard fill:#e8f5e9,stroke:#388e3c,stroke-width:2px,stroke-dasharray: 5 5
+    classDef ticket fill:#e0f2f1,stroke:#00695c,stroke-width:2px
+    
+    class A,F,L,S,Y,EE,KK phase
+    class J,Q,W,CC,II,NN,TV,VB decision
+    class K,R,X,DD,JJ,OO success
+    class B,C,D,E,G,H,I,M,N,O,P,T,U,V,Z,AA,BB,FF,GG,HH,LL,MM process
+    class D,G,H,T,U,AA ai
+    class K,R,X,DD,JJ,OO,Z,CC,FF,GG,LL,V,W,U1,X1,DD1,GG1,JJ1,OO1,E1,K1,R1 sw
+    class A,B,C,E,F,I,J,L,M,N,O,P,Q,BB,HH,II,KK,MM,NN ndet
+    class COMP_OUTER,COMP_INNER,COMP_VER,COMP_DEL,COMP_PIVOT,COMP_GUARD,REPLAN comp
+    class G1,G2,G3 guard
+    class E1,K1,R1,U1,X1,DD1,GG1,JJ1,OO1 ticket
+    </div>
+
+    <h2>📋 Phase Details with Ticket Operations</h2>
+
+    <div class="phase-header">🎯 Phase 1: Discovery & Requirements <span class="phase-badge badge-mixed">Mixed</span></div>
+    <table>
+        <thead><tr><th>Step</th><th>Activity</th><th>Output</th><th>Nature</th><th>Ticket Operation</th></tr></thead>
+        <tbody>
+            <tr><td>1.1</td><td>Stakeholder Interviews</td><td>Raw requirements</td><td class="nature-ndet">🟠 NDET</td><td>—</td></tr>
+            <tr><td>1.2</td><td>Requirements Gathering</td><td>Documented requirements</td><td class="nature-ndet">🟠 NDET</td><td>—</td></tr>
+            <tr><td>1.3</td><td>Requirements Documentation</td><td>Requirements Specification</td><td class="nature-ai">🤖 AI-DET</td><td>—</td></tr>
+            <tr><td>1.4</td><td>Validation & Sign-off</td><td>Approved Requirements</td><td class="nature-ndet">🟠 NDET</td><td>—</td></tr>
+            <tr><td><strong>1.5</strong></td><td><strong>Create Epic & Sub-tasks</strong></td><td><strong>Epic + Tasks in JIRA/Linear</strong></td><td class="nature-sw"><strong>⚙️ SW-DET</strong></td><td><span class="ticket-op">CREATE Epic</span> <span class="ticket-op">CREATE Sub-tasks</span></td></tr>
+            <tr><td><strong>1.6</strong></td><td><strong>Transition Epic → In Discovery</strong></td><td><strong>Status Updated</strong></td><td class="nature-sw"><strong>⚙️ SW-DET</strong></td><td><span class="ticket-op">TRANSITION: In Discovery</span></td></tr>
+        </tbody>
+    </table>
+
+    <div class="phase-header">📐 Phase 2: Specification <span class="phase-badge badge-mixed">Mixed</span></div>
+    <table>
+        <thead><tr><th>Step</th><th>Activity</th><th>Output</th><th>Nature</th><th>Ticket Operation</th></tr></thead>
+        <tbody>
+            <tr><td>2.1</td><td>Write Specification</td><td>Technical Specification</td><td class="nature-ai">🤖 AI-DET</td><td>—</td></tr>
+            <tr><td>2.2</td><td>Define Acceptance Criteria</td><td>Acceptance Criteria Document</td><td class="nature-ai">🤖 AI-DET</td><td>—</td></tr>
+            <tr><td>2.3</td><td>Specification Review</td><td>Reviewed Spec</td><td class="nature-ndet">🟠 NDET</td><td>—</td></tr>
+            <tr><td>2.4</td><td>Specification Approval</td><td><strong>Approved Specification</strong> ✓</td><td class="nature-sw">⚙️ SW-DET</td><td>—</td></tr>
+            <tr><td><strong>2.5</strong></td><td><strong>Create Spec Sub-tasks</strong></td><td><strong>Sub-tasks for each spec section</strong></td><td class="nature-sw"><strong>⚙️ SW-DET</strong></td><td><span class="ticket-op">CREATE Sub-tasks</span></td></tr>
+            <tr><td><strong>2.6</strong></td><td><strong>Transition Epic → In Specification</strong></td><td><strong>Status Updated</strong></td><td class="nature-sw"><strong>⚙️ SW-DET</strong></td><td><span class="ticket-op">TRANSITION: In Specification</span></td></tr>
+        </tbody>
+    </table>
+
+    <div class="phase-header">🎨 Phase 3: Design <span class="phase-badge badge-mixed">Mixed</span></div>
+    <table>
+        <thead><tr><th>Step</th><th>Activity</th><th>Output</th><th>Nature</th><th>Ticket Operation</th></tr></thead>
+        <tbody>
+            <tr><td>3.1</td><td>Architecture Design</td><td>Architecture Document</td><td class="nature-ndet">🟠 NDET</td><td>—</td></tr>
+            <tr><td>3.2</td><td>Technical Design</td><td>Technical Design Doc</td><td class="nature-ai">🤖 AI-DET</td><td>—</td></tr>
+            <tr><td>3.3</td><td>UI/UX Design</td><td>Design Mockups/Prototypes</td><td class="nature-ndet">🟠 NDET</td><td>—</td></tr>
+            <tr><td>3.4</td><td>Design Review</td><td>Reviewed Design</td><td class="nature-ndet">🟠 NDET</td><td>—</td></tr>
+            <tr><td>3.5</td><td>Design Approval</td><td><strong>Approved Design</strong> ✓</td><td class="nature-sw">⚙️ SW-DET</td><td>—</td></tr>
+            <tr><td><strong>3.6</strong></td><td><strong>Create Design Sub-tasks</strong></td><td><strong>Sub-tasks for each design deliverable</strong></td><td class="nature-sw"><strong>⚙️ SW-DET</strong></td><td><span class="ticket-op">CREATE Sub-tasks</span></td></tr>
+            <tr><td><strong>3.7</strong></td><td><strong>Link Design Docs to Epic</strong></td><td><strong>Traceability Established</strong></td><td class="nature-sw"><strong>⚙️ SW-DET</strong></td><td><span class="ticket-op">COMMENT + LINK</span></td></tr>
+        </tbody>
+    </table>
+
+    <div class="phase-header">💻 Phase 4: Implementation (Spec-Driven) <span class="phase-badge badge-ai">🤖 AI-DET Heavy</span> <span class="loop-badge loop-outer">Outer Loop</span> <span class="loop-badge loop-inner">Inner Loop</span> <span class="guard-badge">3 Guards</span></div>
+    <table>
+        <thead><tr><th>Step</th><th>Activity</th><th>Output</th><th>Nature</th><th>Iteration</th><th>Ticket Operation</th></tr></thead>
+        <tbody>
+            <tr><td>4.1</td><td><strong>Write Specs/Tests First</strong></td><td>Test Cases / Specs</td><td class="nature-ai">🤖 AI-DET</td><td><span class="loop-badge loop-outer">Outer Entry</span></td><td>—</td></tr>
+            <tr><td><strong>4.2</strong></td><td><strong>Review Specs/Tests</strong></td><td><strong>Validated Specs</strong></td><td class="nature-ai">🤖 AI-DET</td><td><span class="loop-badge loop-gate">Outer Gate</span></td><td>—</td></tr>
+            <tr><td>4.3</td><td>{Specs Valid?}</td><td>Decision</td><td class="nature-ai">🤖 AI-DET</td><td><span class="loop-badge loop-gate">Outer Cond</span></td><td>—</td></tr>
+            <tr><td>4.4</td><td>Implement to Spec</td><td>Working Code</td><td class="nature-ai">🤖 AI-DET</td><td><span class="loop-badge loop-inner">Inner Loop</span></td><td>—</td></tr>
+            <tr><td><strong>4.5</strong></td><td><strong>Create PR + Link to Epic</strong></td><td><strong>PR Created & Linked</strong></td><td class="nature-sw"><strong>⚙️ SW-DET</strong></td><td>—</td><td><span class="ticket-op">CREATE PR</span> <span class="ticket-op">LINK to Epic</span></td></tr>
+            <tr><td><strong>4.6</strong></td><td><strong>🛡️ Gate 1: Test Count Baseline</strong></td><td><strong>Pass/Fail</strong></td><td class="nature-sw"><strong>⚙️ SW-DET</strong></td><td><span class="guard-badge">Guard</span></td><td>—</td></tr>
+            <tr><td><strong>4.7</strong></td><td><strong>🛡️ Gate 2: Mutation Score</strong></td><td><strong>Pass/Fail</strong></td><td class="nature-sw"><strong>⚙️ SW-DET</strong></td><td><span class="guard-badge">Guard</span></td><td>—</td></tr>
+            <tr><td><strong>4.8</strong></td><td><strong>🛡️ Gate 3: Test Diff Integrity</strong></td><td><strong>Pass/Fail</strong></td><td class="nature-sw"><strong>⚙️ SW-DET</strong></td><td><span class="guard-badge">Guard</span></td><td>—</td></tr>
+            <tr><td>4.9</td><td>Run Tests</td><td>Test Results</td><td class="nature-sw">⚙️ SW-DET</td><td><span class="loop-badge loop-gate">Inner Gate</span></td><td>—</td></tr>
+            <tr><td>4.10</td><td>{Tests Pass?}</td><td>Decision</td><td class="nature-sw">⚙️ SW-DET</td><td><span class="loop-badge loop-gate">Inner Cond</span></td><td>—</td></tr>
+            <tr><td><strong>4.11</strong></td><td><strong>Validate Against Acceptance Criteria</strong></td><td><strong>Behavior Verified</strong></td><td class="nature-ai">🤖 AI-DET</td><td><span class="loop-badge loop-gate">Outer Gate</span></td><td>—</td></tr>
+            <tr><td>4.12</td><td>{Behavior Correct?}</td><td>Decision</td><td class="nature-ai">🤖 AI-DET</td><td><span class="loop-badge loop-gate">Outer Cond</span></td><td>—</td></tr>
+            <tr><td>4.13</td><td>Iterate Until Pass</td><td><strong>Working Implementation</strong> ✓</td><td class="nature-sw">⚙️ SW-DET</td><td><span class="loop-badge loop-outer">Both Loops</span></td><td>—</td></tr>
+            <tr><td><strong>4.14</strong></td><td><strong>Merge PR + Transition → Code Review</strong></td><td><strong>Code Integrated</strong></td><td class="nature-sw"><strong>⚙️ SW-DET</strong></td><td>—</td><td><span class="ticket-op">MERGE PR</span> <span class="ticket-op">TRANSITION: Code Review</span></td></tr>
+        </tbody>
+    </table>
+
+    <div class="comp-box">
+        <h4>🔄 Dual Iteration Loops</h4>
+        <div class="mermaid">
+flowchart TD
+    subgraph "OUTER LOOP: Spec Validation"
+        T[📝 Write Specs/Tests] --> TR[🔍 Review Specs/Tests]
+        TR --> TV{Specs Valid?}
+        TV -->|No| T
+        TV -->|Yes| U[💻 Implement]
+    end
+    
+    subgraph "INNER LOOP: Implementation"
+        U --> G1[🛡️ Gate 1: Test Count]
+        G1 --> G2[🛡️ Gate 2: Mutation]
+        G2 --> G3[🛡️ Gate 3: Diff Integrity]
+        G3 --> V[🧪 Run Tests]
+        V --> W{Tests Pass?}
+        W -->|No| U
+        W -->|Yes| VA[✅ Validate Behavior]
+    end
+    
+    VA --> VB{Behavior Correct?}
+    VB -->|No| T
+    VB -->|Yes| X[✅ Complete]
+    
+    classDef outer fill:#fff3e0,stroke:#f57c00,stroke-width:2px
+    classDef inner fill:#e8f5e9,stroke:#388e3c,stroke-width:2px
+    classDef gate fill:#e3f2fd,stroke:#1976d2,stroke-width:2px
+    classDef guard fill:#e8f5e9,stroke:#388e3c,stroke-width:2px,stroke-dasharray: 5 5
+    class T,TR,VA outer
+    class U,V inner
+    class TV,W,VB gate
+    class G1,G2,G3 guard
+        </div>
+    </div>
+
+    <div class="comp-box">
+        <h4>🛡️ Three SW-DET Guards (AI Cannot Bypass)</h4>
+        <table>
+            <thead><tr><th>Gate</th><th>Mechanism</th><th>What It Catches</th><th>Threshold</th></tr></thead>
+            <tbody>
+                <tr><td><strong>1. Test Count Baseline</strong></td><td><code>git diff</code> + assertion count vs baseline</td><td>Deleted tests, commented tests, removed assertions</td><td>Assertion count ≥ baseline</td></tr>
+                <tr><td><strong>2. Mutation Score</strong></td><td>Stryker/Pitest mutant killing</td><td>Weakened assertions, missing edge cases, tautological tests</td><td>Kill rate ≥ 80%</td></tr>
+                <tr><td><strong>3. Test Diff Integrity</strong></td><td>AST compare: <code>before.test.ts</code> vs <code>after.test.ts</code></td><td>Changed matchers, removed <code>expect</code>, added <code>skip</code>/<code>only</code></td><td>Zero integrity violations</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="comp-box">
+        <h4>💥 Saga Compensation: Three Levels</h4>
+        <table>
+            <thead><tr><th>Level</th><th>Trigger</th><th>Compensation</th><th>Ticket Operations</th></tr></thead>
+            <tbody>
+                <tr>
+                    <td><strong>Guard</strong> (Test Integrity)</td>
+                    <td>Any gate fails</td>
+                    <td>Reject PR, comment violation, back to implementation</td>
+                    <td><span class="ticket-op">COMMENT: Test tampering detected</span> <span class="ticket-op">TRANSITION: Backlog</span></td>
+                </tr>
+                <tr>
+                    <td><strong>Inner</strong> (Implementation)</td>
+                    <td>Tests fail > 5 attempts</td>
+                    <td>AI suggests spec fix → Human approves → Restart implementation</td>
+                    <td><span class="ticket-op">COMMENT: Spec fix suggested</span> <span class="ticket-op">TRANSITION: In Progress</span></td>
+                </tr>
+                <tr>
+                    <td><strong>Outer</strong> (Spec Validation)</td>
+                    <td>Specs invalid > 3 attempts</td>
+                    <td>Abandon spec approach → Re-specify from requirements</td>
+                    <td><span class="ticket-op">TRANSITION: Backlog</span> <span class="ticket-op">COMMENT: Spec validation failed</span> <span class="ticket-op">CREATE new sub-tasks</span></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="phase-header">✅ Phase 5: Verification <span class="phase-badge badge-sw">⚙️ SW-DET Heavy</span></div>
+    <table>
+        <thead><tr><th>Step</th><th>Activity</th><th>Output</th><th>Nature</th><th>Ticket Operation</th></tr></thead>
+        <tbody>
+            <tr><td>5.1</td><td>Run Full Test Suite</td><td>Test Report</td><td class="nature-sw">⚙️ SW-DET</td><td>—</td></tr>
+            <tr><td>5.2</td><td>Code Review</td><td>Review Comments</td><td class="nature-ai">🤖 AI-DET</td><td>—</td></tr>
+            <tr><td>5.3</td><td>Acceptance Testing</td><td>Acceptance Report</td><td class="nature-ndet">🟠 NDET</td><td>—</td></tr>
+            <tr><td>5.4</td><td>{All Tests Pass?}</td><td>Decision</td><td class="nature-sw">⚙️ SW-DET</td><td>—</td></tr>
+            <tr><td>5.5</td><td>All Checks Pass</td><td><strong>Verified Build</strong> ✓</td><td class="nature-sw">⚙️ SW-DET</td><td>—</td></tr>
+            <tr><td><strong>5.6</strong></td><td><strong>Link Test Results, Transition → Ready for Staging</strong></td><td><strong>Staging Gate</strong></td><td class="nature-sw"><strong>⚙️ SW-DET</strong></td><td><span class="ticket-op">COMMENT + LINK TEST RUN</span> <span class="ticket-op">TRANSITION: Ready for Staging</span></td></tr>
+        </tbody>
+    </table>
+
+    <div class="comp-box">
+        <h4>💥 Saga Compensation: Verification Failure</h4>
+        <table>
+            <thead><tr><th>Trigger</th><th>Compensation Steps</th><th>Ticket Operations</th></tr></thead>
+            <tbody>
+                <tr><td>Verification fails > 2 attempts</td><td>1. Revert merge commit<br>2. Transition sub-tasks → Backlog<br>3. Comment failure on Epic</td><td><span class="ticket-op">REVERT MERGE</span> <span class="ticket-op">TRANSITION: Backlog</span> <span class="ticket-op">COMMENT</span></td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="phase-header">🚀 Phase 6: Delivery <span class="phase-badge badge-sw">⚙️ SW-DET Heavy</span></div>
+    <table>
+        <thead><tr><th>Step</th><th>Activity</th><th>Output</th><th>Nature</th><th>Ticket Operation</th></tr></thead>
+        <tbody>
+            <tr><td>6.1</td><td>Build & Package</td><td>Deployable Artifact</td><td class="nature-sw">⚙️ SW-DET</td><td>—</td></tr>
+            <tr><td>6.2</td><td>Deploy to Staging</td><td>Staging Deployment</td><td class="nature-sw">⚙️ SW-DET</td><td>—</td></tr>
+            <tr><td><strong>6.3</strong></td><td><strong>Comment Staging URL + Transition → Staging</strong></td><td><strong>Staging Link Recorded</strong></td><td class="nature-sw"><strong>⚙️ SW-DET</strong></td><td><span class="ticket-op">COMMENT + LINK Staging URL</span> <span class="ticket-op">TRANSITION: Staging</span></td></tr>
+            <tr><td>6.4</td><td>Stakeholder Demo</td><td>Demo Feedback</td><td class="nature-ndet">🟠 NDET</td><td>—</td></tr>
+            <tr><td>6.5</td><td>{Stakeholder Approved?}</td><td>Decision</td><td class="nature-ndet">🟠 NDET</td><td>—</td></tr>
+            <tr><td>6.6</td><td>Deploy to Production</td><td><strong>Production Release</strong> ✓</td><td class="nature-sw">⚙️ SW-DET</td><td>—</td></tr>
+            <tr><td><strong>6.7</strong></td><td><strong>Comment Prod URL + Transition → Done</strong></td><td><strong>Release Complete</strong></td><td class="nature-sw"><strong>⚙️ SW-DET</strong></td><td><span class="ticket-op">COMMENT + LINK Prod URL</span> <span class="ticket-op">TRANSITION: Done</span></td></tr>
+        </tbody>
+    </table>
+
+    <div class="comp-box">
+        <h4>💥 Saga Compensation: Stakeholder Rejection</h4>
+        <table>
+            <thead><tr><th>Trigger</th><th>Compensation Steps</th><th>Ticket Operations</th></tr></thead>
+            <tbody>
+                <tr><td>Stakeholder rejects in staging</td><td>1. Rollback staging deployment<br>2. Transition Epic → In Progress<br>3. Comment rejection reason</td><td><span class="ticket-op">ROLLBACK DEPLOY</span> <span class="ticket-op">TRANSITION: In Progress</span> <span class="ticket-op">COMMENT: "Stakeholder rejected: [reason]"</span></td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="phase-header">🔄 Phase 7: Feedback & Iterate <span class="phase-badge badge-mixed">Mixed</span></div>
+    <table>
+        <thead><tr><th>Step</th><th>Activity</th><th>Output</th><th>Nature</th><th>Ticket Operation</th></tr></thead>
+        <tbody>
+            <tr><td>7.1</td><td>Monitor & Measure</td><td>Metrics & Logs</td><td class="nature-sw">⚙️ SW-DET</td><td>—</td></tr>
+            <tr><td>7.2</td><td>Collect Feedback</td><td>Feedback Items</td><td class="nature-ndet">🟠 NDET</td><td>—</td></tr>
+            <tr><td>7.3</td><td>Prioritize Changes</td><td>Backlog Items</td><td class="nature-ndet">🟠 NDET</td><td>—</td></tr>
+            <tr><td>7.4</td><td>{Changes Needed?}</td><td>Decision</td><td class="nature-ndet">🟠 NDET</td><td>—</td></tr>
+            <tr><td>7.5</td><td>Cycle Complete</td><td><strong>Epic Closed</strong></td><td class="nature-sw">⚙️ SW-DET</td><td><span class="ticket-op">TRANSITION: Done</span> <span class="ticket-op">ARCHIVE</span></td></tr>
+            <tr><td><strong>7.6</strong></td><td><strong>Close Epic, Archive</strong></td><td><strong>Ticket Lifecycle End</strong></td><td class="nature-sw"><strong>⚙️ SW-DET</strong></td><td><span class="ticket-op">CLOSE Epic</span></td></tr>
+        </tbody>
+    </table>
+
+    <div class="comp-box">
+        <h4>💥 Saga Compensation: Major Pivot</h4>
+        <table>
+            <thead><tr><th>Trigger</th><th>Compensation Steps</th><th>Ticket Operations</th></tr></thead>
+            <tbody>
+                <tr><td>Major pivot required</td><td>1. Create new Epic<br>2. Link old Epic as "Superseded by"<br>3. Close old Epic as "Superseded"</td><td><span class="ticket-op">CREATE NEW Epic</span> <span class="ticket-op">LINK: Supersedes</span> <span class="ticket-op">CLOSE: Superseded</span></td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="insight-box">
+        <h3>💡 Key Insight: The Ticket System IS the Saga Log + Guards Are Immutable</h3>
+        <p>Every <code>TRANSITION</code> = saga step forward | Every compensation = explicit <code>TRANSITION</code> back + <code>COMMENT</code> explaining why</p>
+        <ul>
+            <li><strong>Audit trail is automatic</strong> — no separate logging needed</li>
+            <li><strong>Compensation is visible</strong> — stakeholders see "Backlog" transitions with reasons</li>
+            <li><strong>Idempotency built-in</strong> — ticket APIs are idempotent; safe to retry</li>
+            <li><strong>Human-in-the-loop gates</strong> — NDET approvals are explicit ticket transitions</li>
+            <li><strong>Guards are immutable</strong> — SW-DET gates run in CI; AI cannot bypass git diff, mutation testing, or AST comparison</li>
+        </ul>
+    </div>
+
+    <h2>📈 Phase Distribution (with Tickets + Dual Loop + Guards)</h2>
+    <div class="mermaid">
+pie title Step Classification Distribution (with Tickets + Dual Loop + Guards)
+    "🟠 Non-Deterministic (Human)" : 22
+    "🤖 AI-Driven Deterministic" : 28
+    "⚙️ Software-Driven Deterministic" : 50
+    </div>
+
+    <div class="pipeline-box">
+        <h3>📊 Phase-by-Phase Breakdown</h3>
+        <div class="phase-row header">
+            <div class="phase-name">Phase</div>
+            <div class="count ndet">🟠 NDET</div>
+            <div class="count ai">🤖 AI-DET</div>
+            <div class="count sw">⚙️ SW-DET</div>
+        </div>
+        <div class="phase-row">
+            <div class="phase-name">Discovery & Requirements</div>
+            <div class="count ndet">4</div>
+            <div class="count ai">1</div>
+            <div class="count sw">2</div>
+        </div>
+        <div class="phase-row">
+            <div class="phase-name">Specification</div>
+            <div class="count ndet">2</div>
+            <div class="count ai">2</div>
+            <div class="count sw">2</div>
+        </div>
+        <div class="phase-row">
+            <div class="phase-name">Design</div>
+            <div class="count ndet">4</div>
+            <div class="count ai">1</div>
+            <div class="count sw">2</div>
+        </div>
+        <div class="phase-row">
+            <div class="phase-name"><strong>Implementation</strong></div>
+            <div class="count ndet">0</div>
+            <div class="count ai"><strong>5</strong></div>
+            <div class="count sw"><strong>10</strong></div>
+        </div>
+        <div class="phase-row">
+            <div class="phase-name"><strong>Verification</strong></div>
+            <div class="count ndet">1</div>
+            <div class="count ai">1</div>
+            <div class="count sw"><strong>4</strong></div>
+        </div>
+        <div class="phase-row">
+            <div class="phase-name"><strong>Delivery</strong></div>
+            <div class="count ndet">1</div>
+            <div class="count ai">0</div>
+            <div class="count sw"><strong>6</strong></div>
+        </div>
+        <div class="phase-row">
+            <div class="phase-name">Feedback & Iterate</div>
+            <div class="count ndet">3</div>
+            <div class="count ai">0</div>
+            <div class="count sw">3</div>
+        </div>
+    </div>
+
+    <h2>🔄 The Spec-Driven Loop (Three-Layer + Ticket Saga + Guards)</h2>
+    <div class="mermaid">
+flowchart LR
+    subgraph "🟠 HUMAN JUDGMENT (NDET)"
+        A[🎯 Discovery] --> B[📐 Specify]
+        H[🔄 Learn] --> A
+    end
+    
+    subgraph "🤖 AI AUTOMATION (AI-DET)"
+        B --> C[📝 Generate Specs]
+        C --> D[🧪 Generate Tests]
+        D --> E[💻 Generate Code]
+        E --> F[🔍 AI Code Review]
+    end
+    
+    subgraph "⚙️ SOFTWARE AUTOMATION (SW-DET)"
+        F --> G[🛡️ Guard 1: Count]
+        G --> G2[🛡️ Guard 2: Mutation]
+        G2 --> G3[🛡️ Guard 3: Diff]
+        G3 --> I[🧪 Run Tests]
+        I --> J[📦 Build]
+        J --> K[🚀 Deploy]
+        K --> L[📊 Monitor]
+    end
+    
+    subgraph "🎫 TICKET SAGA LOG (SW-DET)"
+        T1[CREATE Epic] --> T2[TRANSITION: In Progress]
+        T2 --> T3[LINK PR]
+        T3 --> T4[TRANSITION: Done]
+        T4 --> T5[TRANSITION: Staging]
+        T5 --> T6[TRANSITION: Done/Closed]
+    end
+    
+    L --> H
+    T6 -.->|Compensation| T2
+    
+    classDef ndet fill:#fff3e0,stroke:#f57c00,stroke-width:2px
+    classDef ai fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px
+    classDef sw fill:#e8f5e9,stroke:#388e3c,stroke-width:2px
+    classDef ticket fill:#e0f2f1,stroke:#00695c,stroke-width:2px
+    class A,B,H ndet
+    class C,D,E,F ai
+    class G,G2,G3,I,J,K,L sw
+    class T1,T2,T3,T4,T5,T6 ticket
+    </div>
+
+    <h2>📋 Saga Compensation Summary</h2>
+    <table>
+        <thead><tr><th>Saga Boundary</th><th>Forward Action</th><th>Compensation Trigger</th><th>Compensation Actions</th><th>Ticket Compensation</th></tr></thead>
+        <tbody>
+            <tr>
+                <td><strong>Implementation (Guard)</strong></td>
+                <td>Code → Guards → Test</td>
+                <td>Any guard fails</td>
+                <td>Reject PR, back to implementation</td>
+                <td>Comment violation, transition Backlog</td>
+            </tr>
+            <tr>
+                <td><strong>Implementation (Inner)</strong></td>
+                <td>Code → Test → Pass</td>
+                <td>Max retries (5)</td>
+                <td>AI suggests spec fix, human approves, restart impl</td>
+                <td>Comment spec fix, transition In Progress</td>
+            </tr>
+            <tr>
+                <td><strong>Implementation (Outer)</strong></td>
+                <td>Specs → Impl → Validate</td>
+                <td>Max retries (3)</td>
+                <td>Abandon spec approach, re-specify from requirements</td>
+                <td>Transition Backlog, comment, new sub-tasks</td>
+            </tr>
+            <tr>
+                <td><strong>Verification</strong></td>
+                <td>Full suite → Review → Accept</td>
+                <td>Max retries (2)</td>
+                <td>Revert merge, reset branch</td>
+                <td>Revert merge, transition Backlog, comment</td>
+            </tr>
+            <tr>
+                <td><strong>Delivery (Staging)</strong></td>
+                <td>Deploy → Demo → Approve</td>
+                <td>Stakeholder rejects</td>
+                <td>Rollback deploy, reopen Epic</td>
+                <td>Rollback, transition In Progress, comment</td>
+            </tr>
+            <tr>
+                <td><strong>Feedback Loop</strong></td>
+                <td>Monitor → Learn → Decide</td>
+                <td>Major pivot</td>
+                <td>New Epic, supersede old</td>
+                <td>Create new Epic, link supersedes, close old</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <script>
+        mermaid.initialize({ 
+            startOnLoad: true,
+            theme: 'default',
+            flowchart: { useMaxWidth: true, htmlLabels: true }
+        });
+    </script>
+</body>
+</html>
