@@ -143,9 +143,9 @@ flowchart TD
     class J,Q,W,CC,II,NN,TV,VB decision
     class K,R,X,DD,JJ,OO success
     class B,C,D,E,G,H,I,M,N,O,P,T,U,V,Z,AA,BB,FF,GG,HH,LL,MM process
-    class T1,T2,T2U,T3,T3U,T4C,T4S,T4D,T4M,T5,T6S,T6P,T7 ticket
-    class D,G,H,K,T,U,AA,T4C,T4S,T4D,T4M,T5,T6S,T6P,T7 ai
-    class K,R,X,DD,JJ,OO,Z,CC,FF,GG,LL,V,W,T1,T2,T2U,T3,T3U,T4C,T4S,T4D,T4M,T5,T6S,T6P,T7 sw
+    class T1,T2,T2U,T3,T3U,T5,T6S,T6P,T7 ticket
+    class D,G,H,K,T,U,AA,T5,T6S,T6P,T7 ai
+    class K,R,X,DD,JJ,OO,Z,CC,FF,GG,LL,V,W,T1,T2,T2U,T3,T3U,T5,T6S,T6P,T7 sw
     class A,B,C,E,F,I,J,L,M,N,O,P,Q,BB,HH,II,KK,MM,NN ndet
     class COMP_OUTER,COMP_INNER,REPLAN,COMP_DEL,COMP7,COMP_GUARD comp
     class G1,G2,G3 guard
